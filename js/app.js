@@ -501,6 +501,7 @@ async function doAct(body, btn) {
     toast(r.error, true);
     return;
   }
+  window.kazoe?.('play', 'visit'); // 遊ばれた回数（何回動いても1回）
   mergeMe(r.me);
   if (r.msg) toast(r.msg);
 }
@@ -916,6 +917,7 @@ $('#f-go').addEventListener('click', async (e) => {
   const r = await api('/api/join', { name: $('#f-name').value, color: pickedColor, inv: S.pendingInv || undefined });
   busy(btn, false);
   if (r.error) { toast(r.error, true); return; }
+  window.kazoe?.('play', 'visit'); // 遊ばれた回数
   useToken(r.token);
   S.centered = false;
   onMe(r.me);
