@@ -1,6 +1,7 @@
 // 通信: 地図の変化は WebSocket で受け取り、操作は HTTP で送る（返事で届いたか分かる）
 //   切れにくくする仕組み（100ピタの一式を WebSocket 向けにしたもの）
 //   ・切れたら 0.5〜2秒でつなぎ直し、hello で「最後に受け取った番号」を伝えて抜けたぶんだけもらう
+//   ・つなぎ始めて返事が来ないまま止まったら（電波が悪いとき。切れた知らせも来ない）、4秒→8秒→16秒→20秒で見切って張りなおす
 //   ・番号が飛んだら（抜けがあったら）すぐ hello で取りなおす
 //   ・画面に戻った / focus / online で hello。5秒なにも届かなければ張りなおす（凍った接続）
 //   ・12秒ごとに ping。30秒なにも届かなければ張りなおす
@@ -17,6 +18,7 @@ export class Net {
     this.ws = null;
     this.lastRx = 0;
     this.retry = 0;
+    this.hangs = 0; // つなぎ始めを 続けて 見切った 回数
     this.downSince = 0;
     this.resyncing = false;
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
@@ -36,8 +38,19 @@ export class Net {
       return;
     }
     this.ws = ws;
+    // 見切る 時間は、続けて 見切る たびに 倍に する（遅い だけの 回線を 切り続けない ため）
+    clearTimeout(this.ht);
+    this.ht = setTimeout(() => {
+      if (this.ws !== ws || ws.readyState !== 0) return;
+      this.hangs++;
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+      try { ws.close(); } catch {}
+      this.lost(ws);
+    }, Math.min(20000, 4000 * 2 ** Math.min(this.hangs, 3)));
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      clearTimeout(this.ht);
+      this.hangs = 0;
       this.retry = 0;
       this.lastRx = Date.now();
       this.hello();
